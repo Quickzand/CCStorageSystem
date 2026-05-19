@@ -1,0 +1,21 @@
+services:
+  ccstorage:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-5051}:5051"
+    env_file:
+      - .env
+    volumes:
+      - cache:/cache
+    tmpfs:
+      - /tmp
+    mem_limit: 96m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  cache:
