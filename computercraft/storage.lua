@@ -101,8 +101,7 @@ function Storage:prefetchIcons()
     Icons.setServer(self.serverUrl)
     local ids = {}
     for id in pairs(self.index) do ids[#ids + 1] = id end
-    Icons.prefetch(ids, 3, 1)  -- small icon for list rows
-    Icons.prefetch(ids, 6, 4)  -- bigger icon for popup dialogs
+    Icons.prefetch(ids, 6, 4)  -- 6x4 used for both grid cells and popup dialogs
 end
 
 -- sortMode: "name" (default), "count", "recent"

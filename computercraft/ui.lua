@@ -6,9 +6,14 @@ local Icons = (function()
     return fn and fn() or nil
 end)()
 
-local ICON_W      = 3   -- icon width in list rows
-local DLG_ICON_W  = 6   -- icon width in popup dialog
-local DLG_ICON_H  = 4   -- icon height in popup dialog
+-- Grid cell layout: 6 char wide x 6 char tall.
+-- 4 rows of icon (6x4 chars = 12x12 actual px) + 1 row name + 1 row count.
+local CELL_W      = 6
+local CELL_H      = 6
+local ICON_W      = 6
+local ICON_H      = 4
+local DLG_ICON_W  = 6
+local DLG_ICON_H  = 4
 
 local function fmtNum(n)
     local s, result = tostring(math.floor(n)), ""
@@ -20,6 +25,13 @@ local function fmtNum(n)
     return result
 end
 
+-- Compact representation for cells (max 6 chars).
+local function compactNum(n)
+    if n < 100000 then return fmtNum(n) end           -- 99,999 max with commas
+    if n < 1000000 then return tostring(math.floor(n / 1000)) .. "k" end
+    return string.format("%.1fM", n / 1000000)
+end
+
 local function center(text, w)
     return string.rep(" ", math.max(0, math.floor((w - #text) / 2))) .. text
 end
@@ -29,11 +41,11 @@ local function truncate(text, maxLen)
     return text:sub(1, maxLen - 1) .. ">"
 end
 
-local function drawScrollbar(scroll, total, listH, col, topRow)
-    if total <= listH then return end
-    local barH   = math.max(1, math.floor(listH * listH / total))
-    local barPos = math.floor(scroll * (listH - barH) / math.max(1, total - listH))
-    for i = 1, listH do
+local function drawScrollbar(scroll, total, visible, screenH, col, topRow)
+    if total <= visible then return end
+    local barH   = math.max(1, math.floor(screenH * visible / total))
+    local barPos = math.floor(scroll * (screenH - barH) / math.max(1, total - visible))
+    for i = 1, screenH do
         term.setCursorPos(col, topRow + i - 1)
         term.setBackgroundColor(i >= barPos + 1 and i <= barPos + barH
             and colors.white or colors.lightGray)
@@ -164,20 +176,31 @@ function UI.run(storage)
     local ROW_HDR  = 1
     local ROW_LIST = 2
     local LIST_H   = h - ROW_LIST + 1
-    local LIST_W   = w - 1
+    local LIST_W   = w - 1   -- col w = scrollbar
+    local COLS     = math.max(1, math.floor(LIST_W / CELL_W))
+    local ROWS     = math.max(1, math.floor(LIST_H / CELL_H))
+    local PAGE     = COLS * ROWS              -- cells visible per screen
+    local GRID_W   = COLS * CELL_W            -- pixels used by grid (left-aligned)
 
     local sortMode   = "name"
     local searchEnd  = calcSorts(LIST_W)
-    local scroll     = 0
+    local scroll     = 0                       -- in items, must be multiple of COLS
     local query      = ""
     local status     = ""
     local items      = {}
     local hovered    = nil
 
+    local function maxScroll()
+        local total = #items
+        if total <= PAGE then return 0 end
+        local rows  = math.ceil(total / COLS)
+        return math.max(0, (rows - ROWS) * COLS)
+    end
+
     local function refresh()
         storage:buildIndex()
         items  = storage:list(query, sortMode)
-        scroll = math.max(0, math.min(scroll, math.max(0, #items - LIST_H)))
+        scroll = math.max(0, math.min(scroll, maxScroll()))
         hovered = nil
     end
 
@@ -211,42 +234,48 @@ function UI.run(storage)
             end
         end
 
-        -- Item list
-        for i = 1, LIST_H do
-            local item      = items[scroll + i]
-            local isHovered = hovered == i
-            local rowY      = ROW_LIST + i - 1
+        -- Item grid
+        for r = 0, ROWS - 1 do
+            for c = 0, COLS - 1 do
+                local idx       = r * COLS + c + 1
+                local item      = items[scroll + idx]
+                local isHovered = hovered == idx
+                local cellX     = c * CELL_W + 1
+                local cellY     = ROW_LIST + r * CELL_H
+                local bg        = isHovered and colors.gray or colors.black
 
-            term.setCursorPos(1, rowY)
-            term.setBackgroundColor(isHovered and colors.gray or colors.black)
-            term.write(string.rep(" ", w))
-
-            if item then
-                -- Icon at the left edge
-                if Icons then
-                    local icon = Icons.getCached(item.name, ICON_W, 1)
-                    if icon then Icons.draw(icon, 1, rowY) end
+                -- Clear cell background
+                for cy = 0, CELL_H - 1 do
+                    term.setCursorPos(cellX, cellY + cy)
+                    term.setBackgroundColor(bg)
+                    term.write(string.rep(" ", CELL_W))
                 end
 
-                -- Name + count after the icon
-                local nameX    = ICON_W + 2
-                local rowW     = LIST_W - (nameX - 1)
-                local countStr = fmtNum(item.count)
-                local nameMaxW = rowW - #countStr - 1
-                local name     = truncate(item.displayName, nameMaxW)
+                if item then
+                    -- Icon (6 wide x 4 tall = 12x12 actual pixels)
+                    if Icons then
+                        local icon = Icons.getCached(item.name, ICON_W, ICON_H)
+                        if icon then Icons.draw(icon, cellX, cellY) end
+                    end
 
-                term.setCursorPos(nameX, rowY)
-                term.setBackgroundColor(isHovered and colors.gray or colors.black)
-                term.setTextColor(colors.white)
-                term.write(name)
-                term.setTextColor(colors.black)
-                term.write(string.rep(" ", rowW - #name - #countStr))
-                term.setTextColor(isHovered and colors.white or colors.cyan)
-                term.write(countStr)
+                    -- Name row (truncated to CELL_W chars)
+                    term.setCursorPos(cellX, cellY + ICON_H)
+                    term.setBackgroundColor(bg)
+                    term.setTextColor(colors.white)
+                    term.write(truncate(item.displayName or item.name, CELL_W))
+
+                    -- Count row (right-aligned, with compact notation for big numbers)
+                    local countStr = compactNum(item.count)
+                    if #countStr > CELL_W then countStr = countStr:sub(1, CELL_W) end
+                    term.setCursorPos(cellX + CELL_W - #countStr, cellY + ICON_H + 1)
+                    term.setBackgroundColor(bg)
+                    term.setTextColor(isHovered and colors.white or colors.cyan)
+                    term.write(countStr)
+                end
             end
         end
 
-        drawScrollbar(scroll, #items, LIST_H, w, ROW_LIST)
+        drawScrollbar(scroll, math.ceil(#items / COLS) * COLS, PAGE, LIST_H, w, ROW_LIST)
 
         if status == "" then
             term.setBackgroundColor(colors.gray)
@@ -281,14 +310,25 @@ function UI.run(storage)
         local event, p1, p2, p3 = os.pullEvent()
         status = ""
 
+        -- Map a (column, row) click to a cell index (1-based, within current page)
+        local function cellAt(p2, p3)
+            if p3 < ROW_LIST or p2 < 1 or p2 > GRID_W then return nil end
+            local col = math.floor((p2 - 1) / CELL_W)
+            local row = math.floor((p3 - ROW_LIST) / CELL_H)
+            if col >= COLS or row >= ROWS then return nil end
+            return row * COLS + col + 1
+        end
+
         if event == "mouse_move" then
-            hovered = (p3 >= ROW_LIST) and (p3 - ROW_LIST + 1) or nil
+            hovered = cellAt(p2, p3)
 
         elseif event == "mouse_click" or event == "mouse_drag" then
-            if p3 >= ROW_LIST and p2 == w and #items > LIST_H then
-                local rel = p3 - ROW_LIST
-                scroll = math.floor(rel * math.max(0, #items - LIST_H) / math.max(1, LIST_H - 1))
-                scroll = math.max(0, math.min(math.max(0, #items - LIST_H), scroll))
+            if p3 >= ROW_LIST and p2 == w then
+                local rel  = p3 - ROW_LIST
+                local mx   = maxScroll()
+                scroll = math.floor(rel * mx / math.max(1, LIST_H - 1))
+                scroll = math.floor(scroll / COLS) * COLS   -- snap to row boundary
+                scroll = math.max(0, math.min(mx, scroll))
             elseif event == "mouse_click" and p3 == ROW_HDR then
                 for _, s in ipairs(SORTS) do
                     if p2 >= s.x1 and p2 <= s.x2 then
@@ -298,12 +338,13 @@ function UI.run(storage)
                         break
                     end
                 end
-            elseif event == "mouse_click" and p3 >= ROW_LIST and p2 < w then
-                handleRequest(items[scroll + (p3 - ROW_LIST + 1)])
+            elseif event == "mouse_click" and p3 >= ROW_LIST then
+                local idx = cellAt(p2, p3)
+                if idx then handleRequest(items[scroll + idx]) end
             end
 
         elseif event == "mouse_scroll" then
-            scroll  = math.max(0, math.min(math.max(0, #items - LIST_H), scroll + p1))
+            scroll  = math.max(0, math.min(maxScroll(), scroll + p1 * COLS))
             hovered = nil
 
         elseif event == "char" then
@@ -316,13 +357,13 @@ function UI.run(storage)
             elseif p1 == keys.escape then
                 query = ""; scroll = 0; items = storage:list(query, sortMode)
             elseif p1 == keys.up then
-                scroll = math.max(0, scroll - 1)
+                scroll = math.max(0, scroll - COLS)
             elseif p1 == keys.down then
-                scroll = math.min(math.max(0, #items - LIST_H), scroll + 1)
+                scroll = math.min(maxScroll(), scroll + COLS)
             elseif p1 == keys.pageUp then
-                scroll = math.max(0, scroll - LIST_H)
+                scroll = math.max(0, scroll - PAGE)
             elseif p1 == keys.pageDown then
-                scroll = math.min(math.max(0, #items - LIST_H), scroll + LIST_H)
+                scroll = math.min(maxScroll(), scroll + PAGE)
             elseif p1 == keys.enter then
                 handleRequest(items[scroll + (hovered or 1)])
             elseif p1 == keys.f5 then
