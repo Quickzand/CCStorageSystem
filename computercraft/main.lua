@@ -147,8 +147,17 @@ local function periodicRefresh()
     end
 end
 
+-- Lazily fetch icons in the background so the UI never blocks on HTTP.
+local function iconLoop()
+    while true do
+        sleep(3)
+        pcall(function() storage:prefetchIcons() end)
+    end
+end
+
 parallel.waitForAll(
     function() UI.run(storage) end,
     rednetServer,
-    periodicRefresh
+    periodicRefresh,
+    iconLoop
 )

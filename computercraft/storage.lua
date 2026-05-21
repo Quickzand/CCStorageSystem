@@ -90,16 +90,19 @@ function Storage:buildIndex()
 
     if cacheDirty then saveNameCache(nameCache) end
     self.index = idx
+end
 
-    -- Prefetch icons for all items (skipped if already cached).
+-- Fetch + cache icons for every currently-indexed item. Slow on first call
+-- (one HTTP request per uncached icon) so this must run in a background
+-- coroutine, never inline with buildIndex.
+function Storage:prefetchIcons()
     local Icons = loadIcons()
-    if Icons and self.serverUrl ~= "" then
-        Icons.setServer(self.serverUrl)
-        local ids = {}
-        for id in pairs(idx) do ids[#ids + 1] = id end
-        Icons.prefetch(ids, 3, 1)  -- small icon for list rows
-        Icons.prefetch(ids, 6, 4)  -- bigger icon for popup dialogs
-    end
+    if not Icons or not self.serverUrl or self.serverUrl == "" then return end
+    Icons.setServer(self.serverUrl)
+    local ids = {}
+    for id in pairs(self.index) do ids[#ids + 1] = id end
+    Icons.prefetch(ids, 3, 1)  -- small icon for list rows
+    Icons.prefetch(ids, 6, 4)  -- bigger icon for popup dialogs
 end
 
 -- sortMode: "name" (default), "count", "recent"

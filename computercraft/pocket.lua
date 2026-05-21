@@ -189,6 +189,16 @@ local hovered  = nil
 
 -- ── data ──────────────────────────────────────────────────────────────────────
 
+local function prefetchVisible()
+    if not Icons then return end
+    local ids = {}
+    for i = 1, math.min(LIST_H, #items - scroll) do
+        local item = items[scroll + i]
+        if item then ids[#ids + 1] = item.name end
+    end
+    Icons.prefetch(ids, ICON_W, 1)
+end
+
 local function refresh()
     if not mainId then mainId = findMain() end
     if not mainId then items = {}; status = "Offline"; return end
@@ -197,11 +207,7 @@ local function refresh()
         items  = reply.items or {}
         scroll = math.max(0, math.min(scroll, math.max(0, #items - LIST_H)))
         status = ""
-        if Icons then
-            local ids = {}
-            for _, item in ipairs(items) do ids[#ids + 1] = item.name end
-            Icons.prefetch(ids, ICON_W, 1)
-        end
+        prefetchVisible()
     else
         items = {}; status = "Offline"
     end
@@ -329,6 +335,7 @@ while true do
     elseif event == "mouse_scroll" then
         scroll  = math.max(0, math.min(math.max(0, #items - LIST_H), scroll + p1))
         hovered = nil
+        prefetchVisible()
 
     elseif event == "char" then
         query = query .. p1; scroll = 0; hovered = nil; refresh()
@@ -339,13 +346,13 @@ while true do
         elseif p1 == keys.escape then
             query = ""; scroll = 0; refresh()
         elseif p1 == keys.up then
-            scroll = math.max(0, scroll - 1)
+            scroll = math.max(0, scroll - 1); prefetchVisible()
         elseif p1 == keys.down then
-            scroll = math.min(math.max(0, #items - LIST_H), scroll + 1)
+            scroll = math.min(math.max(0, #items - LIST_H), scroll + 1); prefetchVisible()
         elseif p1 == keys.pageUp then
-            scroll = math.max(0, scroll - LIST_H)
+            scroll = math.max(0, scroll - LIST_H); prefetchVisible()
         elseif p1 == keys.pageDown then
-            scroll = math.min(math.max(0, #items - LIST_H), scroll + LIST_H)
+            scroll = math.min(math.max(0, #items - LIST_H), scroll + LIST_H); prefetchVisible()
         elseif p1 == keys.enter then
             handleRequest(items[scroll + (hovered or 1)])
         elseif p1 == keys.f5 then
