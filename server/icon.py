@@ -143,10 +143,10 @@ def render_blit(image: Image.Image, char_w: int, char_h: int) -> dict:
                 for sx in range(2):
                     subs.append(pixels[cx * 2 + sx, cy * 3 + sy])
             ch, fg, bg = _render_cell(subs)
-            tline.append(ch)
+            tline.append(ord(ch))    # send as byte values (avoid UTF-8 round-trip)
             fline.append(fg)
             bline.append(bg)
-        text_lines.append("".join(tline))
+        text_lines.append(tline)
         fg_lines.append("".join(fline))
         bg_lines.append("".join(bline))
 
@@ -178,15 +178,17 @@ def _fallback_blit(item_id: str, char_w: int, char_h: int) -> dict:
     keys = list(CC_PALETTE.keys())
     color = keys[digest[0] % len(keys)]
     return {
-        "text": [" " * char_w] * char_h,
-        "fg":   [color * char_w] * char_h,
-        "bg":   [color * char_w] * char_h,
+        "text": [[ord(" ")] * char_w for _ in range(char_h)],
+        "fg":   [color * char_w for _ in range(char_h)],
+        "bg":   [color * char_w for _ in range(char_h)],
     }
 
 
+CACHE_VERSION = 2  # bump to invalidate older formats
+
 def _cache_path(item_id: str, char_w: int, char_h: int) -> Path:
     safe = item_id.replace(":", "_").replace("/", "_")
-    return CACHE_DIR / f"{safe}_{char_w}x{char_h}.json"
+    return CACHE_DIR / f"v{CACHE_VERSION}_{safe}_{char_w}x{char_h}.json"
 
 
 def get_icon(item_id: str, char_w: int = 3, char_h: int = 1) -> dict:

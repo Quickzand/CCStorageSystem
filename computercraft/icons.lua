@@ -33,7 +33,8 @@ local function loadCache()
     return cache
 end
 
-local function key(itemId, w, h) return itemId .. "@" .. w .. "x" .. h end
+local CACHE_VERSION = "v2"  -- bump alongside server CACHE_VERSION
+local function key(itemId, w, h) return CACHE_VERSION .. ":" .. itemId .. "@" .. w .. "x" .. h end
 
 local function fetch(itemId, w, h)
     if not serverUrl then return nil end
@@ -81,16 +82,31 @@ function Icons.prefetch(itemIds, w, h)
     if dirty then writeJson(ICON_CACHE_FILE, c) end
 end
 
+-- Decode a text row. Server sends each row as either a list of byte values
+-- (new format, avoids UTF-8 round-trip on subpixel chars 0x80-0x9F) or a
+-- string (legacy cache entries). Returns a Lua byte string.
+local function rowToString(row)
+    if type(row) == "string" then return row end
+    if type(row) ~= "table" then return "" end
+    local chars = {}
+    for i = 1, #row do chars[i] = string.char(row[i]) end
+    return table.concat(chars)
+end
+
 --- Draw an icon at (x, y) using term.blit.
 function Icons.draw(icon, x, y)
     if not icon or type(icon.text) ~= "table" then return end
     for i = 1, #icon.text do
-        term.setCursorPos(x, y + i - 1)
-        term.blit(
-            icon.text[i],
-            icon.fg[i] or string.rep("0", #icon.text[i]),
-            icon.bg[i] or string.rep("f", #icon.text[i])
-        )
+        local text = rowToString(icon.text[i])
+        if #text > 0 then
+            local fg = icon.fg[i] or string.rep("0", #text)
+            local bg = icon.bg[i] or string.rep("f", #text)
+            -- Guard against malformed cache entries.
+            if #fg == #text and #bg == #text then
+                term.setCursorPos(x, y + i - 1)
+                term.blit(text, fg, bg)
+            end
+        end
     end
 end
 
