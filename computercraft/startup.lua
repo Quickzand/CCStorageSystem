@@ -47,6 +47,7 @@ local FILES_TO_SYNC = {
     { remote = "/startup.lua",  local_ = "startup.lua"  },
     { remote = "/cfgutil.lua",  local_ = "cfgutil.lua"  },
     { remote = "/storage.lua",  local_ = "storage.lua"  },
+    { remote = "/icons.lua",    local_ = "icons.lua"    },
     { remote = "/ui.lua",       local_ = "ui.lua"       },
     { remote = "/main.lua",     local_ = "main.lua"     },
     { remote = "/deposit.lua",  local_ = "deposit.lua"  },

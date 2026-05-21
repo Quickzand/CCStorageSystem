@@ -81,6 +81,21 @@ end
 
 sync(STORAGE_SERVER, "pocket.lua",         "pocket.lua")
 sync(STORAGE_SERVER, "pocket-deposit.lua", "pocket-deposit.lua")
+sync(STORAGE_SERVER, "icons.lua",          "icons.lua")
+
+-- Make sure pocket.cfg has the serverUrl so icons.lua can reach the server.
+local pocketCfg = {}
+if fs.exists("pocket.cfg") then
+    local f = fs.open("pocket.cfg", "r"); local d = f.readAll(); f.close()
+    local ok, t = pcall(textutils.unserialiseJSON, d)
+    if ok and type(t) == "table" then pocketCfg = t end
+end
+if pocketCfg.serverUrl ~= STORAGE_SERVER or pocketCfg.storageName == nil then
+    pocketCfg.serverUrl   = STORAGE_SERVER
+    pocketCfg.storageName = pocketCfg.storageName or "main"
+    local out = Cfg.jsonPretty(pocketCfg) .. "\n"
+    writeFile("pocket.cfg", out)
+end
 
 -- ── 5. launch all tabs ────────────────────────────────────────────────────────
 

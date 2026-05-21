@@ -1,6 +1,8 @@
 import os
 import pathlib
-from flask import Flask, jsonify, abort
+from flask import Flask, jsonify, abort, request
+
+from .icon import get_icon
 
 app = Flask(__name__)
 
@@ -19,6 +21,7 @@ SERVABLE_LUA = {
     "pocket.lua",
     "pocket-deposit.lua",
     "deposit.lua",
+    "icons.lua",
 }
 
 
@@ -48,6 +51,22 @@ def config_defaults():
         lua[start : end + len("-- CONFIG_DEFAULTS_END")],
         mimetype="text/plain",
     )
+
+
+@app.get("/icon/<path:item_id>")
+def icon(item_id: str):
+    """Return blit data for an item icon.
+
+    Query params:
+      w = character width (default 3)
+      h = character height (default 1)
+    """
+    try:
+        w = max(1, min(16, int(request.args.get("w", "3"))))
+        h = max(1, min(16, int(request.args.get("h", "1"))))
+    except ValueError:
+        abort(400)
+    return jsonify(get_icon(item_id, w, h))
 
 
 @app.get("/<filename>")

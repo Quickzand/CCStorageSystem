@@ -3,6 +3,15 @@ local CONFIG_FILE = "pocket.cfg"
 local PROTOCOL    = "ccstorage"
 local TIMEOUT     = 5
 
+local Icons = (function()
+    local fn = loadfile("icons.lua")
+    return fn and fn() or nil
+end)()
+
+local ICON_W     = 2
+local DLG_ICON_W = 5
+local DLG_ICON_H = 3
+
 local function loadConfig()
     if not fs.exists(CONFIG_FILE) then return {} end
     local f = fs.open(CONFIG_FILE, "r"); local d = f.readAll(); f.close()
@@ -11,6 +20,7 @@ end
 
 local cfg         = loadConfig()
 local storageName = cfg.storageName or "main"
+if Icons and cfg.serverUrl then Icons.setServer(cfg.serverUrl) end
 
 local modem = peripheral.find("modem", function(_, p) return p.isWireless() end)
 if not modem then print("No wireless modem! Attach one and reboot."); return end
@@ -62,21 +72,27 @@ end
 local function depositDialog(item, w, h)
     local allAmt      = item.count
     local pw          = math.min(w - 2, 44)
-    local ph          = 5
+    local ph          = 6
     local px          = math.floor((w - pw) / 2) + 1
     local py          = math.floor((h - ph) / 2)
     local input       = ""
-    local allLabel    = "  Deposit All (" .. fmtNum(allAmt) .. ")  "
-    local cancelLabel = "  Cancel  "
+    local allLabel    = "  All (" .. fmtNum(allAmt) .. ")  "
+    local cancelLabel = " Cancel "
+    local iconX       = px + 1
+    local iconY       = py + 1
+    local infoX       = iconX + DLG_ICON_W + 2
     local allBtnX     = px + 1
     local allBtnX2    = allBtnX + #allLabel - 1
-    local allBtnY     = py + 3
+    local allBtnY     = py + ph - 2
     local cancelBtnX2 = px + pw - 1
     local cancelBtnX  = cancelBtnX2 - #cancelLabel + 1
-    local cancelBtnY  = py + 3
-    local inputX      = px + 8
-    local inputY      = py + 2
-    local inputW      = pw - 10
+    local cancelBtnY  = allBtnY
+    local inputX      = infoX + 5
+    local inputY      = iconY + 2
+    local inputW      = math.max(3, px + pw - inputX - 2)
+
+    -- Lazy fetch icon (may block briefly the first time per item)
+    if Icons then Icons.get(item.name, DLG_ICON_W, DLG_ICON_H) end
 
     local function draw()
         for row = py, py + ph - 1 do
@@ -88,20 +104,24 @@ local function depositDialog(item, w, h)
         term.setBackgroundColor(colors.orange)
         term.setTextColor(colors.white)
         term.write(truncate(center(" " .. item.displayName .. " ", pw), pw))
-        term.setCursorPos(px, py + 1)
+
+        if Icons then
+            local icon = Icons.getCached(item.name, DLG_ICON_W, DLG_ICON_H)
+            if icon then Icons.draw(icon, iconX, iconY) end
+        end
+
         term.setBackgroundColor(colors.lightGray)
         term.setTextColor(colors.gray)
-        local holding = "  Holding: " .. fmtNum(item.count)
-        term.write(holding .. string.rep(" ", pw - #holding))
-        term.setCursorPos(px, inputY)
-        term.setBackgroundColor(colors.lightGray)
+        term.setCursorPos(infoX, iconY)
+        term.write("Hold: " .. fmtNum(item.count))
+
+        term.setCursorPos(infoX, inputY)
         term.setTextColor(colors.black)
-        term.write("  Qty: ")
+        term.write("Qty: ")
         term.setBackgroundColor(colors.white)
         local display = truncate(input, inputW)
         term.write(display .. string.rep(" ", inputW - #display))
-        term.setBackgroundColor(colors.lightGray)
-        term.write("  ")
+
         term.setCursorPos(allBtnX, allBtnY)
         term.setBackgroundColor(colors.orange)
         term.setTextColor(colors.white)
@@ -110,11 +130,7 @@ local function depositDialog(item, w, h)
         term.setBackgroundColor(colors.red)
         term.setTextColor(colors.white)
         term.write(cancelLabel)
-        term.setCursorPos(px, py + 4)
-        term.setBackgroundColor(colors.lightGray)
-        term.setTextColor(colors.gray)
-        local hint = "  Enter to confirm"
-        term.write(hint .. string.rep(" ", pw - #hint))
+
         term.setCursorPos(inputX + #input, inputY)
         term.setBackgroundColor(colors.white)
         term.setCursorBlink(true)
@@ -184,6 +200,11 @@ local function refresh()
         items  = reply.items or {}
         scroll = math.max(0, math.min(scroll, math.max(0, #items - LIST_H)))
         status = ""
+        if Icons then
+            local ids = {}
+            for _, item in ipairs(items) do ids[#ids + 1] = item.name end
+            Icons.prefetch(ids, ICON_W, 1)
+        end
     else
         items = {}; status = "Offline"
     end
@@ -230,19 +251,30 @@ local function redraw()
     for i = 1, LIST_H do
         local item      = items[scroll + i]
         local isHovered = hovered == i
-        term.setCursorPos(1, ROW_LIST + i - 1)
+        local rowY      = ROW_LIST + i - 1
+
+        term.setCursorPos(1, rowY)
         term.setBackgroundColor(isHovered and colors.gray or colors.black)
         term.write(string.rep(" ", w))
-        term.setCursorPos(1, ROW_LIST + i - 1)
+
         if item then
+            if Icons then
+                local icon = Icons.getCached(item.name, ICON_W, 1)
+                if icon then Icons.draw(icon, 1, rowY) end
+            end
+
+            local nameX    = ICON_W + 2
+            local rowW     = LIST_W - (nameX - 1)
             local countStr = fmtNum(item.count)
-            local nameW    = LIST_W - #countStr - 1
-            local name     = truncate(item.displayName or item.name, nameW)
+            local nameMaxW = rowW - #countStr - 1
+            local name     = truncate(item.displayName or item.name, nameMaxW)
+
+            term.setCursorPos(nameX, rowY)
+            term.setBackgroundColor(isHovered and colors.gray or colors.black)
             term.setTextColor(colors.white)
             term.write(name)
-            term.setBackgroundColor(isHovered and colors.gray or colors.black)
             term.setTextColor(colors.black)
-            term.write(string.rep(" ", LIST_W - #name - #countStr))
+            term.write(string.rep(" ", rowW - #name - #countStr))
             term.setTextColor(isHovered and colors.white or colors.orange)
             term.write(countStr)
         end

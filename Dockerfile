@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY server/ ./server/
 COPY computercraft/ ./computercraft/
 
-RUN chown -R appuser:appuser /app
+RUN mkdir -p /cache/icons && chown -R appuser:appuser /app /cache
 USER appuser
 
 EXPOSE 5051

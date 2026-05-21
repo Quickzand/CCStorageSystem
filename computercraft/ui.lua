@@ -1,6 +1,15 @@
 -- Storage tab: search-first, single header row, right-aligned counts.
 local UI = {}
 
+local Icons = (function()
+    local fn = loadfile("icons.lua")
+    return fn and fn() or nil
+end)()
+
+local ICON_W      = 3   -- icon width in list rows
+local DLG_ICON_W  = 6   -- icon width in popup dialog
+local DLG_ICON_H  = 4   -- icon height in popup dialog
+
 local function fmtNum(n)
     local s, result = tostring(math.floor(n)), ""
     local len = #s
@@ -35,46 +44,58 @@ end
 local function requestDialog(item, w, h)
     local stackAmt    = math.min(64, item.count)
     local pw          = math.min(w - 2, 44)
-    local ph          = 5
+    local ph          = 6
     local px          = math.floor((w - pw) / 2) + 1
     local py          = math.floor((h - ph) / 2)
     local input       = ""
     local stackLabel  = "  Take Stack (" .. fmtNum(stackAmt) .. ")  "
     local cancelLabel = "  Cancel  "
+    local iconX       = px + 1
+    local iconY       = py + 1
+    local infoX       = iconX + DLG_ICON_W + 2
     local allBtnX     = px + 1
     local allBtnX2    = allBtnX + #stackLabel - 1
-    local allBtnY     = py + 3
+    local allBtnY     = py + ph - 2
     local cancelBtnX2 = px + pw - 1
     local cancelBtnX  = cancelBtnX2 - #cancelLabel + 1
-    local cancelBtnY  = py + 3
-    local inputX      = px + 8
-    local inputY      = py + 2
-    local inputW      = pw - 10
+    local cancelBtnY  = allBtnY
+    local inputX      = infoX + 5
+    local inputY      = iconY + 2
+    local inputW      = px + pw - inputX - 2
 
     local function draw()
+        -- Panel background
         for row = py, py + ph - 1 do
             term.setCursorPos(px, row)
             term.setBackgroundColor(colors.lightGray)
             term.write(string.rep(" ", pw))
         end
+        -- Title bar
         term.setCursorPos(px, py)
         term.setBackgroundColor(colors.blue)
         term.setTextColor(colors.white)
         term.write(truncate(center(" " .. item.displayName .. " ", pw), pw))
-        term.setCursorPos(px, py + 1)
+
+        -- Big icon
+        if Icons then
+            local icon = Icons.getCached(item.name, DLG_ICON_W, DLG_ICON_H)
+            if icon then Icons.draw(icon, iconX, iconY) end
+        end
+
+        -- Info block to the right of the icon
         term.setBackgroundColor(colors.lightGray)
         term.setTextColor(colors.gray)
-        local avail = "  Available: " .. fmtNum(item.count)
-        term.write(avail .. string.rep(" ", pw - #avail))
-        term.setCursorPos(px, inputY)
-        term.setBackgroundColor(colors.lightGray)
+        term.setCursorPos(infoX, iconY)
+        term.write("Available: " .. fmtNum(item.count))
+
+        term.setCursorPos(infoX, inputY)
         term.setTextColor(colors.black)
-        term.write("  Qty: ")
+        term.write("Qty: ")
         term.setBackgroundColor(colors.white)
         local display = truncate(input, inputW)
         term.write(display .. string.rep(" ", inputW - #display))
-        term.setBackgroundColor(colors.lightGray)
-        term.write("  ")
+
+        -- Buttons
         term.setCursorPos(allBtnX, allBtnY)
         term.setBackgroundColor(colors.green)
         term.setTextColor(colors.white)
@@ -83,11 +104,8 @@ local function requestDialog(item, w, h)
         term.setBackgroundColor(colors.red)
         term.setTextColor(colors.white)
         term.write(cancelLabel)
-        term.setCursorPos(px, py + 4)
-        term.setBackgroundColor(colors.lightGray)
-        term.setTextColor(colors.gray)
-        local hint = "  Enter to confirm"
-        term.write(hint .. string.rep(" ", pw - #hint))
+
+        -- Cursor for typing
         term.setCursorPos(inputX + #input, inputY)
         term.setBackgroundColor(colors.white)
         term.setCursorBlink(true)
@@ -197,19 +215,32 @@ function UI.run(storage)
         for i = 1, LIST_H do
             local item      = items[scroll + i]
             local isHovered = hovered == i
-            term.setCursorPos(1, ROW_LIST + i - 1)
+            local rowY      = ROW_LIST + i - 1
+
+            term.setCursorPos(1, rowY)
             term.setBackgroundColor(isHovered and colors.gray or colors.black)
             term.write(string.rep(" ", w))
-            term.setCursorPos(1, ROW_LIST + i - 1)
+
             if item then
+                -- Icon at the left edge
+                if Icons then
+                    local icon = Icons.getCached(item.name, ICON_W, 1)
+                    if icon then Icons.draw(icon, 1, rowY) end
+                end
+
+                -- Name + count after the icon
+                local nameX    = ICON_W + 2
+                local rowW     = LIST_W - (nameX - 1)
                 local countStr = fmtNum(item.count)
-                local nameW    = LIST_W - #countStr - 1
-                local name     = truncate(item.displayName, nameW)
+                local nameMaxW = rowW - #countStr - 1
+                local name     = truncate(item.displayName, nameMaxW)
+
+                term.setCursorPos(nameX, rowY)
+                term.setBackgroundColor(isHovered and colors.gray or colors.black)
                 term.setTextColor(colors.white)
                 term.write(name)
-                term.setBackgroundColor(isHovered and colors.gray or colors.black)
                 term.setTextColor(colors.black)
-                term.write(string.rep(" ", LIST_W - #name - #countStr))
+                term.write(string.rep(" ", rowW - #name - #countStr))
                 term.setTextColor(isHovered and colors.white or colors.cyan)
                 term.write(countStr)
             end

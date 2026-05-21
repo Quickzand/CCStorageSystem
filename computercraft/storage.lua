@@ -2,6 +2,12 @@
 local Storage = {}
 Storage.__index = Storage
 
+-- Lazy-load the icons module so missing/broken icons.lua doesn't break storage.
+local function loadIcons()
+    local fn = loadfile("icons.lua")
+    return fn and fn() or nil
+end
+
 local NAME_CACHE_FILE = "namecache.json"
 
 local function loadNameCache()
@@ -38,6 +44,7 @@ function Storage.new(cfg)
         outputName   = cfg.outputChest  or "",
         mgrName      = cfg.invManager   or "",
         mgrDir       = cfg.invManagerDir or "top",
+        serverUrl    = cfg.serverUrl    or "",
         index        = {},
     }, Storage)
 end
@@ -83,6 +90,16 @@ function Storage:buildIndex()
 
     if cacheDirty then saveNameCache(nameCache) end
     self.index = idx
+
+    -- Prefetch icons for all items (skipped if already cached).
+    local Icons = loadIcons()
+    if Icons and self.serverUrl ~= "" then
+        Icons.setServer(self.serverUrl)
+        local ids = {}
+        for id in pairs(idx) do ids[#ids + 1] = id end
+        Icons.prefetch(ids, 3, 1)  -- small icon for list rows
+        Icons.prefetch(ids, 6, 4)  -- bigger icon for popup dialogs
+    end
 end
 
 -- sortMode: "name" (default), "count", "recent"

@@ -10,7 +10,7 @@ services:
       - cache:/cache
     tmpfs:
       - /tmp
-    mem_limit: 96m
+    mem_limit: 192m
     read_only: true
     security_opt:
       - no-new-privileges:true
